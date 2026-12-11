@@ -30,7 +30,7 @@ services:
       - RELAY_PUBLIC_URL=https://relay.${DOMAIN}
       - MCP_SERVER_URL=https://relay.${DOMAIN}/mcp
       - OAUTH_ISSUER=https://authelia.${DOMAIN}
-      - OIDC_INTROSPECTION_URL=http://authelia:9091/api/oidc/introspection
+      - OIDC_INTROSPECTION_URL=https://authelia.${DOMAIN}/api/oidc/introspection
       - OIDC_CLIENT_ID=file-relay
       - MCP_API_KEY_FILE=/run/secrets/mcp_api_key
       - OIDC_CLIENT_SECRET_FILE=/run/secrets/oidc_client_secret
