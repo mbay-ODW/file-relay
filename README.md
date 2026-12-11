@@ -37,9 +37,9 @@ Alle angepassten MCPs lesen dieselben Variablen:
 
 | Variable | Standard | Zweck |
 |---|---|---|
-| `RELAY_INTERN_URL` | `http://file-relay:8000` | Relay im Docker-Netz `traefik` |
+| `RELAY_INTERN_URL` | `http://file-relay:8000` | Relay im Docker-Netz (`fe-mcp`, `link-relay-geb` oder `link-relay-privat`) |
 | `RELAY_INTERN_TOKEN` (oder `_FILE`) | – | ohne Token keine Links (Tool meldet das verständlich) |
-| `RELAY_PUBLIC_HOST` | `files.bay-ram.de` | URLs auf diesen Host holt der Ziel-MCP intern über `RELAY_INTERN_URL` statt über Cloudflare |
+| `RELAY_PUBLIC_HOST` | `relay.bay-ram.de` | URLs auf diesen Host holt der Ziel-MCP intern über `RELAY_INTERN_URL` statt über Cloudflare |
 
 **Quelle (Datei ablegen):**
 
@@ -73,10 +73,8 @@ Content-Type: <mime, optional>
   `Content-Security-Policy: sandbox`, `no-store`, `noindex`.
 - Limits: 30 Uploads und 120 Downloads pro Minute, höchstens 100 aktive Dateien.
 - Logs: Tokens nur gekürzt (8 Zeichen), uvicorn-Access-Log aus.
-  **Traefik-Access-Log:** `/u/` und `/f/` sollten dort nicht landen. Wenn das
-  Access-Log aktiv ist, im Traefik-Static-Config `accessLog.filters` bzw. einen
-  eigenen Router ohne Log verwenden – sonst stehen volle Tokens (bis zu 60 min
-  gültig) im Log.
+  Traefik schreibt für den Relay-Router kein Access-Log
+  (`observability.accesslogs=false`), weil in `/u/` und `/f/` das Token im Pfad steht.
 - Cache im benannten Volume `file-relay-cache` (außerhalb `/mnt/apps`, also nicht
   im Backup). Aufräumen alle 5 Minuten.
 
@@ -84,16 +82,21 @@ Content-Type: <mime, optional>
 
 - Cloudflare (Free) nimmt Request-Bodies bis 100 MB an – passt zum Limit.
 - Traefik-`readTimeout` (Standard 60 s): 100 MB brauchen ≈ 14 MBit/s Upload.
+- Cloudflare Tunnel: der Host muss im Tunnel bzw. DNS erreichbar sein (Wildcard-Zertifikat `*.bay-ram.de` ist vorhanden).
 - Büro (GEB) und privat trennt der Relay nicht. Büro-Dokumente gehören nicht in
   private Ziele.
 
 ## Betrieb
 
 - Image: `ghcr.io/mbay-odw/file-relay:latest` (Workflow `docker.yml` bei Push auf main)
-- Stack: `docker-compose.yml` (Portainer-Stack `file-relay`, Netz `traefik`)
+- Stack: `docker-compose.yml` (Portainer-Stack `file-relay`)
+- Netze: `fe-mcp` (Traefik und alle MCPs in fe-mcp), `link-relay-geb` und
+  `link-relay-privat` (internal, je Zone nur Relay + deren MCPs). Ein gemeinsames
+  Netz für alle hätte die Zonen GEB und privat verbunden.
+- Host: `relay.bay-ram.de` (`files.bay-ram.de` gehört dem Filebrowser)
 - Secrets: `/mnt/apps/secrets/file-relay/{mcp_api_key,oidc_client_secret,intern_token}`
 - Authelia-Client: `authelia/file-relay-client.yml`
-- claude.ai-Connector: `https://files.bay-ram.de/mcp`, Client-ID `file-relay`
+- claude.ai-Connector: `https://relay.bay-ram.de/mcp`, Client-ID `file-relay`
 
 ## Entwicklung
 

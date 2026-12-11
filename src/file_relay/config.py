@@ -33,7 +33,7 @@ class Config:
     @classmethod
     def from_env(cls) -> Config:
         return cls(
-            public_url=os.getenv("RELAY_PUBLIC_URL", "https://files.bay-ram.de").rstrip("/"),
+            public_url=os.getenv("RELAY_PUBLIC_URL", "https://relay.bay-ram.de").rstrip("/"),
             data_dir=os.getenv("RELAY_DATA_DIR", "/data"),
             max_bytes=_int("RELAY_MAX_MB", 100) * 1024 * 1024,
             upload_ttl=_int("RELAY_UPLOAD_TTL", 600),

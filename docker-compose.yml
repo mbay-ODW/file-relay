@@ -1,4 +1,13 @@
-# File-Relay für files.bay-ram.de (Portainer-Stack „file-relay“).
+# File-Relay für relay.bay-ram.de (Portainer-Stack „file-relay“).
+#
+# files.bay-ram.de ist vom Filebrowser belegt, deshalb relay.bay-ram.de.
+#
+# Netze (Zonentrennung wie bei den übrigen Stacks):
+#   fe-mcp             Traefik-Frontend; die MCPs in fe-mcp (Mail, HERO,
+#                      WhatsApp, …) erreichen den Relay hier direkt.
+#   link-relay-geb     nur Relay + GEB-MCPs (paperless-geb-mcp, nextcloud-geb-mcp)
+#   link-relay-privat  nur Relay + Privat-MCPs (paperless-mcp, nextcloud-mcp)
+# Die Link-Netze sind internal (kein Ausgang) und legt dieser Stack an.
 #
 # Secrets liegen als Dateien unter /mnt/apps/secrets/file-relay/ (wie bei den
 # anderen Stacks) und werden über *_FILE geladen:
@@ -16,8 +25,8 @@ services:
     restart: unless-stopped
     environment:
       - LOG_LEVEL=INFO
-      - RELAY_PUBLIC_URL=https://files.${DOMAIN}
-      - MCP_SERVER_URL=https://files.${DOMAIN}/mcp
+      - RELAY_PUBLIC_URL=https://relay.${DOMAIN}
+      - MCP_SERVER_URL=https://relay.${DOMAIN}/mcp
       - OAUTH_ISSUER=https://authelia.${DOMAIN}
       - OIDC_INTROSPECTION_URL=http://authelia:9091/api/oidc/introspection
       - OIDC_CLIENT_ID=file-relay
@@ -35,18 +44,21 @@ services:
       - "8000"
     labels:
       - "traefik.enable=true"
-      - "traefik.docker.network=traefik"
+      - "traefik.docker.network=fe-mcp"
       # Ein Router für den Host, aber ohne /intern und /healthz: die bleiben
-      # im Docker-Netz. Das Traefik-Access-Log sollte /u/ und /f/ auslassen
-      # (Tokens im Pfad), siehe README.
-      - "traefik.http.routers.file-relay.rule=Host(`files.${DOMAIN}`) && !PathPrefix(`/intern`) && !PathPrefix(`/healthz`)"
+      # im Docker-Netz. Kein Access-Log für diesen Router: in /u/ und /f/
+      # steht das Token im Pfad (Traefik ≥ 3.1).
+      - "traefik.http.routers.file-relay.rule=Host(`relay.${DOMAIN}`) && !PathPrefix(`/intern`) && !PathPrefix(`/healthz`)"
       - "traefik.http.routers.file-relay.entrypoints=websecure"
       - "traefik.http.routers.file-relay.tls=true"
       - "traefik.http.routers.file-relay.tls.certresolver=mydnschallenge"
-      - "traefik.http.routers.file-relay.middlewares=middlewares-secure-headers@file"
+      - "traefik.http.routers.file-relay.middlewares=middlewares-rate-limit@file,middlewares-secure-headers@file"
+      - "traefik.http.routers.file-relay.observability.accesslogs=false"
       - "traefik.http.services.file-relay.loadbalancer.server.port=8000"
     networks:
-      - traefik
+      - fe-mcp
+      - link-relay-geb
+      - link-relay-privat
 
 secrets:
   mcp_api_key:
@@ -60,5 +72,11 @@ volumes:
   file-relay-cache:
 
 networks:
-  traefik:
+  fe-mcp:
     external: true
+  link-relay-geb:
+    name: link-relay-geb
+    internal: true
+  link-relay-privat:
+    name: link-relay-privat
+    internal: true
