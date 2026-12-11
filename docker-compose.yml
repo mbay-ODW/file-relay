@@ -1,0 +1,64 @@
+# File-Relay für files.bay-ram.de (Portainer-Stack „file-relay“).
+#
+# Secrets liegen als Dateien unter /mnt/apps/secrets/file-relay/ (wie bei den
+# anderen Stacks) und werden über *_FILE geladen:
+#   mcp_api_key          Bearer-Token für Claude Code
+#   oidc_client_secret   Klartext-Secret des Authelia-Clients file-relay
+#   intern_token         Token, mit dem die Quell-MCPs im Docker-Netz ablegen
+#
+# Der Cache liegt bewusst in einem benannten Docker-Volume
+# (/mnt/.ix-apps/docker/volumes/…): außerhalb von /mnt/apps und damit nicht
+# im Backup. Die Dateien leben höchstens eine Stunde.
+services:
+  file-relay:
+    image: ghcr.io/mbay-odw/file-relay:latest
+    container_name: file-relay
+    restart: unless-stopped
+    environment:
+      - LOG_LEVEL=INFO
+      - RELAY_PUBLIC_URL=https://files.${DOMAIN}
+      - MCP_SERVER_URL=https://files.${DOMAIN}/mcp
+      - OAUTH_ISSUER=https://authelia.${DOMAIN}
+      - OIDC_INTROSPECTION_URL=http://authelia:9091/api/oidc/introspection
+      - OIDC_CLIENT_ID=file-relay
+      - MCP_API_KEY_FILE=/run/secrets/mcp_api_key
+      - OIDC_CLIENT_SECRET_FILE=/run/secrets/oidc_client_secret
+      - RELAY_INTERN_TOKEN_FILE=/run/secrets/intern_token
+      - RELAY_MAX_MB=${RELAY_MAX_MB:-100}
+    secrets:
+      - mcp_api_key
+      - oidc_client_secret
+      - intern_token
+    volumes:
+      - file-relay-cache:/data
+    expose:
+      - "8000"
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=traefik"
+      # Ein Router für den Host, aber ohne /intern und /healthz: die bleiben
+      # im Docker-Netz. Das Traefik-Access-Log sollte /u/ und /f/ auslassen
+      # (Tokens im Pfad), siehe README.
+      - "traefik.http.routers.file-relay.rule=Host(`files.${DOMAIN}`) && !PathPrefix(`/intern`) && !PathPrefix(`/healthz`)"
+      - "traefik.http.routers.file-relay.entrypoints=websecure"
+      - "traefik.http.routers.file-relay.tls=true"
+      - "traefik.http.routers.file-relay.tls.certresolver=mydnschallenge"
+      - "traefik.http.routers.file-relay.middlewares=middlewares-secure-headers@file"
+      - "traefik.http.services.file-relay.loadbalancer.server.port=8000"
+    networks:
+      - traefik
+
+secrets:
+  mcp_api_key:
+    file: /mnt/apps/secrets/file-relay/mcp_api_key
+  oidc_client_secret:
+    file: /mnt/apps/secrets/file-relay/oidc_client_secret
+  intern_token:
+    file: /mnt/apps/secrets/file-relay/intern_token
+
+volumes:
+  file-relay-cache:
+
+networks:
+  traefik:
+    external: true
