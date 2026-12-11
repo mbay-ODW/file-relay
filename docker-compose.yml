@@ -7,7 +7,9 @@
 #                      WhatsApp, …) erreichen den Relay hier direkt.
 #   link-relay-geb     nur Relay + GEB-MCPs (paperless-geb-mcp, nextcloud-geb-mcp)
 #   link-relay-privat  nur Relay + Privat-MCPs (paperless-mcp, nextcloud-mcp)
-# Die Link-Netze sind internal (kein Ausgang) und legt dieser Stack an.
+# Die Link-Netze sind internal (kein Ausgang) und werden vorab angelegt:
+#   docker network create --internal link-relay-geb
+#   docker network create --internal link-relay-privat
 #
 # Secrets liegen als Dateien unter /mnt/apps/secrets/file-relay/ (wie bei den
 # anderen Stacks) und werden über *_FILE geladen:
@@ -75,8 +77,6 @@ networks:
   fe-mcp:
     external: true
   link-relay-geb:
-    name: link-relay-geb
-    internal: true
+    external: true
   link-relay-privat:
-    name: link-relay-privat
-    internal: true
+    external: true
