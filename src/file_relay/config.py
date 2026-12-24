@@ -2,6 +2,9 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass
+from functools import cached_property
+
+from .oidc_guard import allowed_client_ids
 
 
 def _int(name: str, default: int) -> int:
@@ -29,6 +32,19 @@ class Config:
     intern_token: str
     oauth_issuer: str = ""
     mcp_server_url: str = ""
+    # Kommaliste; leer = nur der eigene oidc_client_id
+    oidc_allowed_client_ids: str = ""
+
+    @cached_property
+    def erlaubte_clients(self) -> frozenset[str]:
+        """Clients, deren Tokens /mcp annimmt (einmal gebildet)."""
+        return allowed_client_ids(self.oidc_client_id, self.oidc_allowed_client_ids)
+
+    @property
+    def oidc_vollstaendig(self) -> bool:
+        return bool(
+            self.oidc_introspection_url and self.oidc_client_id and self.oidc_client_secret
+        )
 
     @classmethod
     def from_env(cls) -> Config:
@@ -51,4 +67,5 @@ class Config:
             intern_token=os.getenv("RELAY_INTERN_TOKEN", ""),
             oauth_issuer=os.getenv("OAUTH_ISSUER", "").rstrip("/"),
             mcp_server_url=os.getenv("MCP_SERVER_URL", "").rstrip("/"),
+            oidc_allowed_client_ids=os.getenv("OIDC_ALLOWED_CLIENT_IDS", ""),
         )

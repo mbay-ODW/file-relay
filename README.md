@@ -31,6 +31,13 @@ Token-Logik und eine Stelle für Prüfung, Limits und Aufräumen.
 Traefik leitet `/intern` und `/healthz` nicht weiter. Zusätzlich lehnt der Dienst
 `/intern` ab, sobald ein `X-Forwarded-*`-Header mitkommt.
 
+Ein OAuth-Token gilt an `/mcp` nur, wenn die Introspection es als aktiv meldet **und**
+es für den eigenen Client (`OIDC_CLIENT_ID`) ausgestellt wurde. Tokens anderer Clients
+desselben Ausstellers werden mit 401 abgelehnt, ebenso Refresh-Tokens. Andere Clients
+lassen sich über `OIDC_ALLOWED_CLIENT_IDS` (kommagetrennt) zulassen; eine gesetzte Liste
+ersetzt den Standard, der eigene Client muss dann mit hinein. Ohne `MCP_API_KEY` und ohne
+vollständige OIDC-Angaben startet der Server nicht.
+
 ## Vertrag für die MCP-Server
 
 Alle angepassten MCPs lesen dieselben Variablen:
