@@ -32,6 +32,9 @@ services:
       - OAUTH_ISSUER=https://authelia.${DOMAIN}
       - OIDC_INTROSPECTION_URL=https://authelia.${DOMAIN}/api/oidc/introspection
       - OIDC_CLIENT_ID=file-relay
+      # Optional: weitere Clients, deren Tokens /mcp annimmt (kommagetrennt).
+      # Eine gesetzte Liste ersetzt den Standard (nur OIDC_CLIENT_ID).
+      # - OIDC_ALLOWED_CLIENT_IDS=
       - MCP_API_KEY_FILE=/run/secrets/mcp_api_key
       - OIDC_CLIENT_SECRET_FILE=/run/secrets/oidc_client_secret
       - RELAY_INTERN_TOKEN_FILE=/run/secrets/intern_token

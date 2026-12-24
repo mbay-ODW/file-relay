@@ -46,6 +46,7 @@ from starlette.routing import Route
 
 from . import sniff
 from .config import Config
+from .oidc_guard import check_introspection, looks_like_non_access_token
 from .store import Eintrag, Store, kurz
 
 log = logging.getLogger("file_relay")
@@ -419,29 +420,35 @@ def _err(text: str) -> CallToolResult:
 
 
 async def _is_authorized(cfg: Config, request: Request) -> tuple[bool, str | None]:
-    if not cfg.mcp_api_key:
-        log.error("MCP_API_KEY fehlt: /mcp ist gesperrt")
-        return False, "no_header"
     auth = request.headers.get("Authorization", "")
     if not auth:
         return False, "no_header"
-    if hmac.compare_digest(auth, f"Bearer {cfg.mcp_api_key}"):
+    # Ein leerer MCP_API_KEY darf nie passen
+    if cfg.mcp_api_key and hmac.compare_digest(auth, f"Bearer {cfg.mcp_api_key}"):
         return True, None
-    if not auth.startswith("Bearer "):
+    if not auth.startswith("Bearer ") or not cfg.oidc_vollstaendig:
         return False, "invalid_token"
-    if cfg.oidc_introspection_url and cfg.oidc_client_id and cfg.oidc_client_secret:
-        try:
-            async with httpx.AsyncClient() as client:
-                resp = await client.post(
-                    cfg.oidc_introspection_url,
-                    data={"token": auth[7:]},
-                    auth=(cfg.oidc_client_id, cfg.oidc_client_secret),
-                    timeout=5.0,
-                )
-                if resp.json().get("active", False):
-                    return True, None
-        except Exception as e:  # noqa: BLE001
-            log.error("Introspection fehlgeschlagen: %s", e)
+    token = auth[7:]
+    if looks_like_non_access_token(token):
+        log.warning("Zugriff abgelehnt: kein Access-Token")
+        return False, "invalid_token"
+    try:
+        async with httpx.AsyncClient() as client:
+            resp = await client.post(
+                cfg.oidc_introspection_url,
+                data={"token": token, "token_type_hint": "access_token"},
+                auth=(cfg.oidc_client_id, cfg.oidc_client_secret),
+                timeout=5.0,
+            )
+        if resp.status_code != 200:
+            log.warning("Zugriff abgelehnt: Introspection HTTP %s", resp.status_code)
+            return False, "invalid_token"
+        ok, grund = check_introspection(resp.json(), cfg.erlaubte_clients)
+        if ok:
+            return True, None
+        log.warning("Zugriff abgelehnt: %s", grund)
+    except Exception as e:  # noqa: BLE001
+        log.error("Introspection fehlgeschlagen: %s", e)
     return False, "invalid_token"
 
 
@@ -470,6 +477,11 @@ class _AlreadySent(Response):
 
 def create_app(cfg: Config | None = None) -> Starlette:
     cfg = cfg or Config.from_env()
+    if not cfg.mcp_api_key and not cfg.oidc_vollstaendig:
+        raise RuntimeError(
+            "Keine Authentifizierung konfiguriert: MCP_API_KEY oder OIDC_INTROSPECTION_URL, "
+            "OIDC_CLIENT_ID und OIDC_CLIENT_SECRET setzen"
+        )
     relay = Relay(cfg)
     mcp_server = build_mcp(relay)
     session_manager = StreamableHTTPSessionManager(app=mcp_server, json_response=True)
